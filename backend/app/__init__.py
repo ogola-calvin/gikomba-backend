@@ -1,6 +1,6 @@
 import os
 
-from flask import Flask, jsonify
+from flask import Flask, jsonify, send_from_directory
 from flask_cors import CORS
 
 from .config import Config
@@ -11,7 +11,8 @@ from .audit import start_timer, record_audit
 
 
 def create_app():
-    app = Flask(__name__)
+    static_folder = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static")
+    app = Flask(__name__, static_folder=static_folder, static_url_path="")
     app.config.from_object(Config)
 
     os.makedirs(os.path.join(os.path.dirname(os.path.dirname(__file__)), "instance"), exist_ok=True)
@@ -43,7 +44,6 @@ def create_app():
 
     def _is_api_path():
         from flask import request
-
         return request.path.startswith("/api")
 
     # Blueprints
@@ -65,6 +65,18 @@ def create_app():
     def health():
         return jsonify({"status": "ok", "timestamp": __import__("datetime").datetime.utcnow().isoformat()})
 
+    # Serve React frontend (catch-all for non-API routes)
+    @app.route("/<path:filename>")
+    def serve_static(filename):
+        file_path = os.path.join(static_folder, filename)
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            return send_from_directory(static_folder, filename)
+        return send_from_directory(static_folder, "index.html")
+
+    @app.route("/")
+    def index():
+        return send_from_directory(static_folder, "index.html")
+
     # 404 handler - equivalent of the Express catch-all
     @app.errorhandler(404)
     def not_found(e):
@@ -85,16 +97,3 @@ def create_app():
         return jsonify({"success": False, "message": str(err) or "Internal server error"}), status
 
     return app
-
-    # Serve React frontend (catch-all, must be last)
-    @app.route("/", defaults={"path": ""})
-    @app.route("/<path:path>")
-    def serve_react(path):
-        if path and not path.startswith("api"):
-            # Try static file first
-            static_path = os.path.join(os.path.dirname(__file__), "..", "static", path)
-            if os.path.exists(static_path) and os.path.isfile(static_path):
-                return app.send_static_file(path)
-            # Fallback to index.html (React router)
-            return app.send_static_file("index.html")
-        return jsonify({"error": "Route not found"}), 404
