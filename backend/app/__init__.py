@@ -85,3 +85,16 @@ def create_app():
         return jsonify({"success": False, "message": str(err) or "Internal server error"}), status
 
     return app
+
+    # Serve React frontend (catch-all, must be last)
+    @app.route("/", defaults={"path": ""})
+    @app.route("/<path:path>")
+    def serve_react(path):
+        if path and not path.startswith("api"):
+            # Try static file first
+            static_path = os.path.join(os.path.dirname(__file__), "..", "static", path)
+            if os.path.exists(static_path) and os.path.isfile(static_path):
+                return app.send_static_file(path)
+            # Fallback to index.html (React router)
+            return app.send_static_file("index.html")
+        return jsonify({"error": "Route not found"}), 404
